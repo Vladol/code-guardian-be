@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: oxguard
+      POSTGRES_PASSWORD: oxguard
+      POSTGRES_DB: oxguard
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oxguard"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    command: redis-server --maxmemory 64mb --maxmemory-policy noeviction --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USERNAME: oxguard
+      DB_PASSWORD: oxguard
+      DB_DATABASE: oxguard
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      GRAPHQL_ENABLED: "true"
+      TEMP_DIR: /tmp/oxguard-scans
+      TRIVY_CACHE_DIR: /tmp/oxguard-trivy-cache
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/oxguard-scans:/tmp/oxguard-scans
+      - ${TRIVY_CACHE_DIR:-/tmp/oxguard-trivy-cache}:${TRIVY_CACHE_DIR:-/tmp/oxguard-trivy-cache}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 256m
+
+volumes:
+  pgdata:
+  redisdata:
